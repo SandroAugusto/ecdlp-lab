@@ -1,8 +1,10 @@
 # ecdlp-lab
 
-Elliptic curve cryptography built from first principles, one concept at a time,
-up to the attacks that matter for Bitcoin: nonce reuse, generic discrete-log
-algorithms, and a state-level simulation of Shor's algorithm.
+Elliptic curve cryptography built from first principles, one concept at a time.
+The later lessons cover the classic attacks studied in cryptography courses
+(nonce reuse on self-generated keys, generic discrete-log algorithms, a
+state-level simulation of Shor's algorithm), run at toy sizes, and show why
+they stop working at 256 bits.
 
 Every module is written to be read. The math is explained where it is used,
 and each claim the code relies on is checked by a test.
