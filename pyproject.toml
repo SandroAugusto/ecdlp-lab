@@ -1,0 +1,8 @@
+[project]
+name = "ecdlp-lab"
+version = "0.1.0"
+description = "Elliptic curve cryptography from first principles"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
