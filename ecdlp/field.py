@@ -1,10 +1,10 @@
 """Lesson 1: modular arithmetic and finite fields.
 
-Everything an elliptic curve does reduces to four operations on integers
-modulo a prime p: addition, subtraction, multiplication and division.
-The first three are ordinary integer operations followed by a reduction
-(`% p`). Division is the interesting one: there is no division mod p,
-only multiplication by an inverse.
+Everything an elliptic curve over a prime field does reduces to four
+operations on integers modulo a prime p: addition, subtraction,
+multiplication and division. The first three are ordinary integer
+operations followed by a reduction (`% p`). Division is the interesting
+one: there is no division mod p, only multiplication by an inverse.
 
 The inverse of a mod n is the number b such that (a * b) % n == 1.
 
@@ -14,12 +14,25 @@ The inverse of a mod n is the number b such that (a * b) % n == 1.
 
 The general rule: a has an inverse mod n if and only if gcd(a, n) == 1.
 When n is prime, every a in 1..n-1 satisfies that, so every nonzero element
-is invertible. A set where you can add, subtract, multiply and divide
-(by anything nonzero) is called a field. Integers mod a prime p form the
-finite field F_p. Bitcoin's curve lives over F_p with p close to 2**256.
+is invertible.
+
+A field is a set with addition and multiplication where both operations are
+associative and commutative, multiplication distributes over addition,
+there are identities 0 and 1, every element has an additive inverse, and
+every nonzero element has a multiplicative inverse. Integers mod a prime p
+satisfy all of that: they form the finite field F_p. Bitcoin's curve lives
+over F_p with p close to 2**256.
 """
 
 from __future__ import annotations
+
+
+def _require_int(name: str, value: object) -> None:
+    # bool is a subclass of int in Python, so it has to be excluded by hand.
+    # Accepting floats would silently lose precision on large values
+    # (float(2**200 + 1) == float(2**200)) and produce results outside F_p.
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TypeError(f"{name} must be an int, got {type(value).__name__}")
 
 
 def egcd(a: int, b: int) -> tuple[int, int, int]:
@@ -29,7 +42,9 @@ def egcd(a: int, b: int) -> tuple[int, int, int]:
 
     Plain Euclid computes gcd(a, b) by repeatedly replacing the pair
     (a, b) with (b, a mod b) until the second value is 0. It works because
-    any common divisor of a and b also divides a - q*b, so the set of
+    the pairs (a, b) and (b, a - q*b) have exactly the same common divisors:
+    anything that divides a and b also divides a - q*b, and anything that
+    divides b and a - q*b also divides a = (a - q*b) + q*b. The set of
     common divisors never changes, and the remainders shrink until one is 0.
 
     The extended version also tracks how each remainder is written as a
@@ -49,10 +64,13 @@ def egcd(a: int, b: int) -> tuple[int, int, int]:
     final step flips the sign of all three values; the identity still holds
     because a*(-x) + b*(-y) == -(a*x + b*y).
 
-    Cost: O(log min(|a|, |b|)) iterations. Lame's theorem bounds the step
-    count by the Fibonacci sequence, so a 256-bit input takes fewer than
-    400 steps.
+    Cost, for nonzero inputs: O(log min(|a|, |b|)) iterations. Lame's
+    theorem says the worst case is two consecutive Fibonacci numbers, which
+    for 256-bit inputs means at most 369 iterations. Random 256-bit inputs
+    take about 150 on average.
     """
+    _require_int("a", a)
+    _require_int("b", b)
     old_r, r = a, b
     old_x, x = 1, 0
     old_y, y = 0, 1
@@ -75,18 +93,30 @@ def inv_mod(a: int, n: int) -> int:
     Raises ValueError when the inverse does not exist (gcd(a, n) != 1).
 
     Why not Fermat's little theorem, a**(p-2) % p?
-    - Fermat only holds when the modulus is prime. With a composite modulus
-      it does not raise; it silently returns a wrong answer. egcd works for
-      any modulus and detects non-invertibility on its own.
-    - egcd is also cheaper in plain Python: a few hundred divisions versus
-      about 256 squarings plus multiplications of 256-bit numbers.
+    - Fermat's theorem only guarantees the result when the modulus is prime.
+      With a composite modulus it does not raise, and it can silently
+      return a wrong answer (for n = 15 it is wrong for half of the
+      invertible elements). It happens to be right for every invertible
+      element when n is a Carmichael number such as 561, which is exactly
+      why it can't be used to detect a composite modulus either.
+    - Even with p prime, Fermat does not detect the one non-invertible
+      element: pow(0, p - 2, p) returns 0 without any error.
+    - egcd works for any modulus and detects non-invertibility on its own.
+      It is also cheaper here: at secp256k1 size this function takes less
+      than half the time of pow(a, p - 2, p), even though the loop runs in
+      Python and pow runs in C. Python's built-in pow(a, -1, p) runs the
+      same extended Euclid in C and is faster than both; this module writes
+      it out only to show how it works.
     Production crypto libraries weigh a third factor that this lab ignores:
     timing. The number of loop iterations here depends on the input, and in
-    a signing routine that can leak bits of a secret. Fermat with a fixed
-    exponent runs the same sequence of operations for every input, which is
-    why constant-time libraries have historically used it, or constant-time
-    gcd variants such as Bernstein-Yang "safegcd".
+    a signing routine that can leak bits of a secret. A fixed exponent gives
+    a fixed sequence of squarings and multiplications, which is why
+    constant-time libraries have historically used Fermat, or constant-time
+    gcd variants such as Bernstein-Yang "safegcd". Python's own pow is not
+    constant-time either, so none of the code in this lab is.
     """
+    _require_int("a", a)
+    _require_int("n", n)
     if n <= 1:
         raise ValueError("modulus must be greater than 1")
     g, x, _ = egcd(a % n, n)
@@ -106,27 +136,54 @@ class FieldElement:
     elements of the same field (3 means 3 mod p). Without this, every
     constant in a formula would have to be wrapped by hand.
 
-    Instances are immutable. They define __hash__ so they can live in sets
-    and dict keys, and a hash is only safe if the value behind it can never
-    change after the object is stored.
+    Instances cannot be changed through normal attribute assignment or
+    deletion. They define __hash__ so they can live in sets and dict keys,
+    and a hash is only safe if the value behind it does not change after
+    the object is stored. Python has no way to make an object truly
+    read-only (the slot descriptors can still be called directly), so this
+    protects against mistakes, not against deliberate tampering.
 
     The modulus p is assumed to be prime and is not checked: primality
-    testing is a separate topic. With a composite p, division by a
+    testing is a separate topic. With a composite p, inverting a
     non-invertible element raises ValueError through inv_mod.
     """
 
-    __slots__ = ("value", "p")
+    __slots__ = ("p", "value")
+    # Annotations only, no values: they tell type checkers that instances
+    # have these attributes, which are created by __slots__ and written in
+    # __init__ through object.__setattr__.
+    value: int
+    p: int
 
     def __init__(self, value: int, p: int):
+        _require_int("value", value)
+        _require_int("p", p)
         if p <= 1:
             raise ValueError("modulus must be greater than 1")
         # __setattr__ is blocked below, so the constructor writes through
-        # object.__setattr__, the one path that bypasses the override.
+        # object.__setattr__, which skips the class's override.
         object.__setattr__(self, "value", value % p)
         object.__setattr__(self, "p", p)
 
     def __setattr__(self, name: str, value: object) -> None:
         raise AttributeError("FieldElement is immutable")
+
+    def __delattr__(self, name: str) -> None:
+        # Without this, `del x.value` would leave a broken object behind:
+        # hash, repr and == would all fail on it.
+        raise AttributeError("FieldElement is immutable")
+
+    def __reduce__(self):
+        # copy, deepcopy and pickle rebuild an object by restoring its
+        # attributes one by one, which would hit the blocked __setattr__.
+        # Telling them to call the constructor instead avoids that.
+        return (FieldElement, (self.value, self.p))
+
+    def __copy__(self) -> FieldElement:
+        return self  # an immutable object can be shared instead of copied
+
+    def __deepcopy__(self, memo: dict) -> FieldElement:
+        return self
 
     def _coerce(self, other: object) -> int | None:
         """Return the other operand's value mod p, or None if unsupported.
@@ -135,7 +192,8 @@ class FieldElement:
         to try the reflected method on the other operand (e.g. int * x
         first tries int.__mul__, gets NotImplemented, then calls
         FieldElement.__rmul__). Raising TypeError directly would cut that
-        protocol short.
+        protocol short, and a third-party type that knows how to combine
+        itself with a FieldElement would never get the chance.
         """
         if isinstance(other, FieldElement):
             if other.p != self.p:
@@ -197,7 +255,11 @@ class FieldElement:
     def __neg__(self) -> FieldElement:
         return FieldElement(-self.value, self.p)
 
-    def __pow__(self, exponent: int) -> FieldElement:
+    def __pow__(self, exponent: object) -> FieldElement:
+        # The exponent is an ordinary integer, not a field element: x**3
+        # means x*x*x, and "3 mod p" would be the wrong reading.
+        if not isinstance(exponent, int) or isinstance(exponent, bool):
+            return NotImplemented
         # Python's three-argument pow does square-and-multiply internally:
         # O(log exponent) multiplications instead of exponent - 1 of them.
         # Lesson 5 implements the same idea by hand for curve points.
@@ -210,12 +272,20 @@ class FieldElement:
         return FieldElement(pow(self.value, exponent, self.p), self.p)
 
     def inverse(self) -> FieldElement:
-        return self ** -1
+        return self**-1
+
+    def __bool__(self) -> bool:
+        # Without this every instance is truthy, including zero, and a check
+        # like `if not y:` (the special case in point doubling) would never
+        # fire.
+        return self.value != 0
 
     def __eq__(self, other: object) -> bool:
-        # Equality is only defined between field elements. Making
-        # FieldElement(1, 7) == 1 true would force hash(FieldElement(1, 7))
-        # to equal hash(1), and then FieldElement(1, 11) would collide too.
+        # Equality is only defined between field elements. If
+        # FieldElement(1, 7) == 1 were true, then by the same rule
+        # 1 == FieldElement(1, 11), and transitivity would force
+        # FieldElement(1, 7) == FieldElement(1, 11), two elements of
+        # different fields. Equality would stop being transitive.
         if not isinstance(other, FieldElement):
             return NotImplemented
         return self.value == other.value and self.p == other.p

@@ -3,11 +3,12 @@
 Elliptic curve cryptography built from first principles, one concept at a time.
 The later lessons cover the classic attacks studied in cryptography courses
 (nonce reuse on self-generated keys, generic discrete-log algorithms, a
-state-level simulation of Shor's algorithm), run at toy sizes, and show why
-they stop working at 256 bits.
+state-level simulation of Shor's algorithm), run at toy sizes, and show which
+of them scale to 256 bits, which do not, and why.
 
 Every module is written to be read. The math is explained where it is used,
-and each claim the code relies on is checked by a test.
+and the claims the code relies on are checked by tests wherever a test can
+check them.
 
 ## Roadmap
 

@@ -1,4 +1,6 @@
+import copy
 import math
+import pickle
 import random
 
 import pytest
@@ -25,6 +27,19 @@ def test_egcd_identity_holds_for_random_inputs():
         g, x, y = egcd(a, b)
         assert g == math.gcd(a, b)
         assert a * x + b * y == g
+
+
+def test_egcd_identity_holds_for_random_signed_inputs():
+    rng = random.Random(2)
+    for _ in range(1000):
+        a, b = rng.randrange(-(10**12), 10**12), rng.randrange(-(10**12), 10**12)
+        g, x, y = egcd(a, b)
+        assert g == math.gcd(a, b)
+        assert a * x + b * y == g
+
+
+def test_egcd_of_zero_and_zero():
+    assert egcd(0, 0)[0] == 0
 
 
 def test_egcd_gcd_is_non_negative_for_negative_inputs():
@@ -78,12 +93,29 @@ def test_matches_fermat_and_builtin_for_a_prime():
         assert inv_mod(a, p) == pow(a, p - 2, p) == pow(a, -1, p)
 
 
-def test_fermat_silently_fails_for_a_composite_modulus():
+def test_fermat_can_silently_fail_for_a_composite_modulus():
     # 5 is invertible mod 12 (5 * 5 = 25 = 2*12 + 1), but Fermat's formula
     # assumes a prime modulus and returns a wrong value without any error.
     n = 12
     assert inv_mod(5, n) == 5
     assert pow(5, n - 2, n) != 5
+
+
+def test_fermat_happens_to_work_for_a_carmichael_number():
+    # 561 = 3 * 11 * 17 is composite, yet Fermat's formula gives the right
+    # inverse for every invertible element. Getting the right answer says
+    # nothing about whether the modulus is prime.
+    n = 561
+    for a in range(1, n):
+        if math.gcd(a, n) == 1:
+            assert pow(a, n - 2, n) == inv_mod(a, n)
+
+
+def test_fermat_does_not_detect_zero():
+    p = 7
+    assert pow(0, p - 2, p) == 0  # no error, just a meaningless 0
+    with pytest.raises(ValueError):
+        inv_mod(0, p)
 
 
 def test_inverse_at_secp256k1_size():
@@ -166,7 +198,8 @@ def test_curve_style_formula_reads_like_math():
     x, y = FieldElement(15, p), FieldElement(13, p)
     assert y**2 == x**3 + 7  # (15, 13) is on the curve
     slope = (3 * x**2) / (2 * y)
-    assert slope * (2 * y) == 3 * x**2
+    # 3 * 15^2 = 675 = 12 mod 17; 2 * 13 = 26 = 9; 9^-1 = 2; 12 * 2 = 24 = 7.
+    assert slope == FieldElement(7, p)
 
 
 def test_unsupported_operand_types_raise_type_error():
@@ -182,10 +215,115 @@ def test_field_elements_are_immutable():
     x = FieldElement(3, 7)
     with pytest.raises(AttributeError):
         x.value = 5
+    with pytest.raises(AttributeError):
+        del x.value
+    with pytest.raises(AttributeError):
+        x.extra = 1
     assert x == FieldElement(3, 7)
+
+
+def test_copy_deepcopy_and_pickle_round_trip():
+    x = FieldElement(3, 7)
+    assert copy.copy(x) == x
+    assert copy.deepcopy([x])[0] == x
+    assert pickle.loads(pickle.dumps(x)) == x
 
 
 def test_field_elements_stay_findable_in_sets():
     s = {FieldElement(3, 7)}
     assert FieldElement(3, 7) in s
     assert FieldElement(10, 7) in s  # 10 = 3 mod 7
+
+
+@pytest.mark.parametrize(
+    "value, p",
+    [(3.5, 7), (3, 7.0), (True, 7), (3, True), ("3", 7), (None, 7)],
+)
+def test_constructor_accepts_only_ints(value, p):
+    with pytest.raises(TypeError):
+        FieldElement(value, p)
+
+
+@pytest.mark.parametrize("p", [1, 0, -7])
+def test_constructor_rejects_modulus_below_2(p):
+    with pytest.raises(ValueError):
+        FieldElement(3, p)
+
+
+def test_egcd_and_inv_mod_accept_only_ints():
+    with pytest.raises(TypeError):
+        egcd(4.5, 6)
+    with pytest.raises(TypeError):
+        inv_mod(3, 7.0)
+    with pytest.raises(TypeError):
+        inv_mod(True, 7)
+
+
+@pytest.mark.parametrize("bad", [1.0, -1.0, True, FieldElement(2, 7), "2"])
+def test_exponent_must_be_an_int(bad):
+    with pytest.raises(TypeError):
+        FieldElement(3, 7) ** bad
+
+
+def test_zero_is_falsy_and_everything_else_is_truthy():
+    assert not FieldElement(0, 7)
+    assert not FieldElement(7, 7)  # 7 = 0 mod 7
+    assert all(FieldElement(v, 7) for v in range(1, 7))
+
+
+def test_unknown_types_get_a_chance_to_handle_the_operation():
+    # If FieldElement raised TypeError instead of returning NotImplemented,
+    # Python would never call Foreign's reflected methods.
+    class Foreign:
+        def __radd__(self, other):
+            return "radd"
+
+        def __rsub__(self, other):
+            return "rsub"
+
+        def __rmul__(self, other):
+            return "rmul"
+
+        def __rtruediv__(self, other):
+            return "rtruediv"
+
+    x, f = FieldElement(3, 7), Foreign()
+    assert x + f == "radd"
+    assert x - f == "rsub"
+    assert x * f == "rmul"
+    assert x / f == "rtruediv"
+
+
+def test_equality_with_other_types_and_fields_is_false_not_an_error():
+    assert FieldElement(3, 7) != 3
+    assert 3 != FieldElement(3, 7)
+    assert FieldElement(3, 7) != FieldElement(3, 11)
+
+
+def test_mixing_fields_raises_for_every_operator():
+    a, b = FieldElement(1, 7), FieldElement(1, 11)
+    for op in (lambda: a + b, lambda: a - b, lambda: a * b, lambda: a / b):
+        with pytest.raises(TypeError):
+            op()
+
+
+def test_every_form_of_division_by_zero_raises():
+    x, zero = FieldElement(3, 7), FieldElement(0, 7)
+    cases = [
+        lambda: x / zero,
+        lambda: x / 0,
+        lambda: x / 7,  # 7 = 0 mod 7
+        lambda: 1 / zero,
+        lambda: zero**-1,
+        lambda: zero.inverse(),
+    ]
+    for case in cases:
+        with pytest.raises(ZeroDivisionError):
+            case()
+
+
+def test_non_invertible_elements_of_a_composite_modulus_raise():
+    two = FieldElement(2, 8)
+    for case in (lambda: two**-1, lambda: two.inverse(), lambda: 1 / two):
+        with pytest.raises(ValueError):
+            case()
