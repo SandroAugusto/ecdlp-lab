@@ -26,7 +26,7 @@ and each claim the code relies on is checked by a test.
 
 ```bash
 python -m pip install pytest
-python -m pytest
+pytest
 ```
 
 Pure Python 3.10+, no dependencies outside the test runner.

@@ -27,11 +27,28 @@ def test_egcd_identity_holds_for_random_inputs():
         assert a * x + b * y == g
 
 
+def test_egcd_gcd_is_non_negative_for_negative_inputs():
+    for a, b in [(4, -6), (-4, 6), (-4, -6), (0, -5), (-5, 0)]:
+        g, x, y = egcd(a, b)
+        assert g == math.gcd(a, b)
+        assert a * x + b * y == g
+
+
 # --- inv_mod ----------------------------------------------------------------
 
 
 def test_inverse_of_3_mod_7_is_5():
     assert inv_mod(3, 7) == 5
+
+
+def test_inverse_of_a_negative_number():
+    # -3 is 4 mod 7, and 4 * 2 = 8 = 1 mod 7.
+    assert inv_mod(-3, 7) == 2
+
+
+def test_zero_has_no_inverse():
+    with pytest.raises(ValueError):
+        inv_mod(0, 7)
 
 
 def test_2_has_no_inverse_mod_8():
@@ -131,3 +148,44 @@ def test_integers_mod_8_are_not_a_field():
     two = FieldElement(2, 8)
     with pytest.raises(ValueError):
         FieldElement(1, 8) / two
+
+
+def test_ints_are_read_as_field_elements_on_either_side():
+    x = FieldElement(3, 7)
+    assert x + 5 == 5 + x == FieldElement(1, 7)
+    assert x - 5 == FieldElement(5, 7)
+    assert 5 - x == FieldElement(2, 7)
+    assert 2 * x == x * 2 == FieldElement(6, 7)
+    assert x / 2 == FieldElement(5, 7)  # 2^-1 = 4 mod 7, and 3 * 4 = 12 = 5
+    assert 1 / x == x.inverse() == FieldElement(5, 7)
+
+
+def test_curve_style_formula_reads_like_math():
+    # The point-doubling slope from lesson 4, on y^2 = x^3 + 7 over F_17.
+    p = 17
+    x, y = FieldElement(15, p), FieldElement(13, p)
+    assert y**2 == x**3 + 7  # (15, 13) is on the curve
+    slope = (3 * x**2) / (2 * y)
+    assert slope * (2 * y) == 3 * x**2
+
+
+def test_unsupported_operand_types_raise_type_error():
+    x = FieldElement(3, 7)
+    for bad in (1.5, "3", None, True):
+        with pytest.raises(TypeError):
+            x + bad
+        with pytest.raises(TypeError):
+            bad * x
+
+
+def test_field_elements_are_immutable():
+    x = FieldElement(3, 7)
+    with pytest.raises(AttributeError):
+        x.value = 5
+    assert x == FieldElement(3, 7)
+
+
+def test_field_elements_stay_findable_in_sets():
+    s = {FieldElement(3, 7)}
+    assert FieldElement(3, 7) in s
+    assert FieldElement(10, 7) in s  # 10 = 3 mod 7
