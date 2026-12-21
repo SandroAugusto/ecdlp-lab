@@ -38,6 +38,27 @@ def test_egcd_identity_holds_for_random_signed_inputs():
         assert a * x + b * y == g
 
 
+def _euclid_steps(a, b):
+    # Same remainder sequence as the loop in egcd, without the coefficients.
+    steps = 0
+    while b != 0:
+        a, b = b, a % b
+        steps += 1
+    return steps
+
+
+def test_lame_worst_case_below_2_to_the_256_is_369_steps():
+    # Lame's theorem: consecutive Fibonacci numbers are the worst case for
+    # Euclid. F(370) is the largest Fibonacci number below 2**256.
+    fib = [0, 1]
+    while fib[-1] < 2**256:
+        fib.append(fib[-1] + fib[-2])
+    assert fib[-1] >= 2**256 > fib[-2]
+    big, small = fib[-2], fib[-3]
+    assert _euclid_steps(small, big) == 369  # smaller first: one extra swap
+    assert _euclid_steps(big, small) == 368
+
+
 def test_egcd_of_zero_and_zero():
     assert egcd(0, 0)[0] == 0
 
@@ -64,6 +85,14 @@ def test_inverse_of_a_negative_number():
 def test_zero_has_no_inverse():
     with pytest.raises(ValueError):
         inv_mod(0, 7)
+
+
+@pytest.mark.parametrize("n", [1, 0, -7])
+def test_inv_mod_rejects_modulus_below_2(n):
+    # Without the guard, inv_mod(3, 1) would return 0 and inv_mod(3, -7)
+    # would return -2, both silently wrong.
+    with pytest.raises(ValueError):
+        inv_mod(3, n)
 
 
 def test_2_has_no_inverse_mod_8():
@@ -99,6 +128,15 @@ def test_fermat_can_silently_fail_for_a_composite_modulus():
     n = 12
     assert inv_mod(5, n) == 5
     assert pow(5, n - 2, n) != 5
+
+
+def test_fermat_is_wrong_for_half_of_the_units_mod_15():
+    # The docstring of inv_mod states this figure; this test pins it.
+    n = 15
+    units = [a for a in range(1, n) if math.gcd(a, n) == 1]
+    wrong = [a for a in units if pow(a, n - 2, n) != inv_mod(a, n)]
+    assert len(units) == 8
+    assert len(wrong) == 4
 
 
 def test_fermat_happens_to_work_for_a_carmichael_number():

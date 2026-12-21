@@ -18,9 +18,14 @@ is invertible.
 
 A field is a set with addition and multiplication where both operations are
 associative and commutative, multiplication distributes over addition,
-there are identities 0 and 1, every element has an additive inverse, and
-every nonzero element has a multiplicative inverse. Integers mod a prime p
-satisfy all of that: they form the finite field F_p. Bitcoin's curve lives
+there are identities 0 and 1 with 0 != 1, every element has an additive
+inverse, and every nonzero element has a multiplicative inverse. Integers
+mod a prime p satisfy all of that: they form the finite field F_p.
+
+The 0 != 1 condition is not a formality. Without it, the one-element set
+{0} would qualify, since "every nonzero element has an inverse" is vacuously
+true when there are no nonzero elements. That set is the integers mod 1,
+which is why a modulus must be greater than 1. Bitcoin's curve lives
 over F_p with p close to 2**256.
 """
 
@@ -144,8 +149,9 @@ class FieldElement:
     protects against mistakes, not against deliberate tampering.
 
     The modulus p is assumed to be prime and is not checked: primality
-    testing is a separate topic. With a composite p, inverting a
-    non-invertible element raises ValueError through inv_mod.
+    testing is a separate topic. With a composite p, inverting a nonzero
+    non-invertible element raises ValueError through inv_mod. Zero raises
+    ZeroDivisionError for any modulus, prime or not.
     """
 
     __slots__ = ("p", "value")
