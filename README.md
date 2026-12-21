@@ -1,11 +1,14 @@
 # ecdlp-lab
 
-Elliptic curve cryptography built from first principles, one concept at a time,
-up to the attacks that matter for Bitcoin: nonce reuse, generic discrete-log
-algorithms, and a state-level simulation of Shor's algorithm.
+Elliptic curve cryptography built from first principles, one concept at a time.
+The later lessons cover the classic attacks studied in cryptography courses
+(nonce reuse on self-generated keys, generic discrete-log algorithms, a
+state-level simulation of Shor's algorithm), run at toy sizes, and show which
+of them scale to 256 bits, which do not, and why.
 
 Every module is written to be read. The math is explained where it is used,
-and each claim the code relies on is checked by a test.
+and the claims the code relies on are checked by tests wherever a test can
+check them.
 
 ## Roadmap
 
@@ -26,7 +29,7 @@ and each claim the code relies on is checked by a test.
 
 ```bash
 python -m pip install pytest
-python -m pytest
+pytest
 ```
 
 Pure Python 3.10+, no dependencies outside the test runner.
