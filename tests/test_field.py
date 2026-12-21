@@ -152,6 +152,7 @@ def test_fermat_happens_to_work_for_a_carmichael_number():
 def test_fermat_does_not_detect_zero():
     p = 7
     assert pow(0, p - 2, p) == 0  # no error, just a meaningless 0
+    assert pow(0, 2 - 2, 2) == 1  # for p = 2 it even looks like an inverse
     with pytest.raises(ValueError):
         inv_mod(0, p)
 
@@ -228,6 +229,7 @@ def test_ints_are_read_as_field_elements_on_either_side():
     assert 2 * x == x * 2 == FieldElement(6, 7)
     assert x / 2 == FieldElement(5, 7)  # 2^-1 = 4 mod 7, and 3 * 4 = 12 = 5
     assert 1 / x == x.inverse() == FieldElement(5, 7)
+    assert 2 / x == FieldElement(3, 7)  # 3^-1 = 5 mod 7, and 2 * 5 = 10 = 3
 
 
 def test_curve_style_formula_reads_like_math():
@@ -291,6 +293,8 @@ def test_constructor_rejects_modulus_below_2(p):
 def test_egcd_and_inv_mod_accept_only_ints():
     with pytest.raises(TypeError):
         egcd(4.5, 6)
+    with pytest.raises(TypeError):
+        egcd(4, 6.0)
     with pytest.raises(TypeError):
         inv_mod(3, 7.0)
     with pytest.raises(TypeError):

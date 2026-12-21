@@ -105,7 +105,9 @@ def inv_mod(a: int, n: int) -> int:
       element when n is a Carmichael number such as 561, which is exactly
       why it can't be used to detect a composite modulus either.
     - Even with p prime, Fermat does not detect the one non-invertible
-      element: pow(0, p - 2, p) returns 0 without any error.
+      element: pow(0, p - 2, p) returns a value without any error. For an
+      odd prime the value is 0; for p = 2 the exponent is 0 and the result
+      is 1, which even looks like a valid inverse.
     - egcd works for any modulus and detects non-invertibility on its own.
       It is also cheaper here: at secp256k1 size this function takes less
       than half the time of pow(a, p - 2, p), even though the loop runs in
