@@ -1,0 +1,61 @@
+name: Code Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: code-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            BASE: origin/${{ github.event.pull_request.base.ref }}
+            HEAD SHA: ${{ github.event.pull_request.head.sha }}
+
+            You are reviewing a pull request in an educational repository.
+            Follow the review guidelines in CLAUDE.md at the repository root.
+
+            1. Read the full diff with `gh pr diff` and the changed files in
+               full. Read existing feedback with `gh pr view --comments` and
+               the inline review comments endpoint, so you do not repeat a
+               finding that is already reported, unless the new commits
+               reintroduced it.
+            2. Verify before you report. Run `python -m pytest` and run small
+               Python snippets to confirm each suspected bug, counterexample
+               or false claim. Report only findings you verified.
+            3. Review code, tests and every docstring and comment. A
+               mathematically wrong, incomplete or overstated explanation is
+               a finding even when the code is correct.
+            4. Post each finding as an inline comment on the relevant line,
+               with severity (bug, docs-inaccuracy, test-gap or nit), a
+               concrete failure scenario and a suggested fix.
+            5. Always finish with one summary comment via `gh pr comment`
+               naming the commit you reviewed and the number of findings,
+               even when there are none.
+          claude_args: |
+            --model claude-fable-5-2
+            --max-turns 60
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments),Bash(git diff:*),Bash(git log:*),Bash(python -m pytest:*),Bash(python -c:*),Read,Glob,Grep"
